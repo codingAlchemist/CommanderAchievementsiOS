@@ -1,50 +1,49 @@
-// fix textfield not allowing text to be entered in GameView.swift
-
-import SwiftUI
-import Combine
+cd import SwiftUI
 import _SwiftData_SwiftUI
+import UIKit
 
 public struct GameView: View {
-    // State for player's life (defaulted to 40 for a typical MTG start)
-    @State private var lifePoints: Int = 40
-    // Randomly assigned achievements for preview/demo
-    // @State private var currentAchievements: [Achievement] = []
-    // State for different counter types (example: poison, energy)
-    @State private var poisonCounters: Int = 0
-    @State private var energyCounters: Int = 0
-    @State private var experienceCounters: Int = 0
-    @State private var showKOOverlay: Bool = false
-    // Commander damage tracking: array of (commander name, damage)
-    @State private var newCommanderName: String? = nil
     @State private var showingSettingsSheet: Bool = false
-    @State private var trackPoisonCounters: Bool = false
-    @State private var trackEnergyCounters: Bool = false
-    @State private var trackExperienceCounters: Bool = false
-    @State private var trackManaCounters: Bool = false
     @State private var hasLoadedAchievements: Bool = false
     @State private var isStartingNewGame: Bool = false
     @State private var currentGameAchievementIDs: Set<String> = []
-    // New opponents state replacing commanderPlayers and commanderNames
-    @ObservedObject private var gameViewModel: GameViewModel = GameViewModel()
+    @State private var selectedAchievement: CompletedAchievementEntity?
+    @State private var showingAchievementDetails: Bool = false
+
+    @ObservedObject private var gameViewModel: GameViewModel
     @Query(sort: \CompletedAchievementEntity.completedAt) private var completedAchievementEntities: [CompletedAchievementEntity]
     @Environment(\.modelContext) private var modelContext: ModelContext
 
-    private func isCompleted(_ achievement: Achievement) -> Bool {
-        completedAchievementEntities.contains { $0.id == achievement.id }
+    init(initialPlayerNames: [String] = []) {
+        let viewModel = GameViewModel()
+        viewModel.players = initialPlayerNames.map { Player(name: $0) }
+        _gameViewModel = ObservedObject(wrappedValue: viewModel)
     }
 
     private var completedAchievementIDs: [String] {
         completedAchievementEntities.map(\.id).sorted()
     }
 
-    private var completedAchievementsInGame: [CompletedAchievementEntity] {
-        return completedAchievementEntities
-            .filter { currentGameAchievementIDs.contains($0.id) }
-            .sorted { $0.completedAt > $1.completedAt }
+    private var areAllCurrentGameAchievementsCompleted: Bool {
+        guard !currentGameAchievementIDs.isEmpty else { return false }
+        let completedIDs = Set(completedAchievementIDs)
+        return currentGameAchievementIDs.isSubset(of: completedIDs)
     }
 
-    private var areAllGameAchievementsCompleted: Bool {
-        currentGameAchievementIDs.count == 3 && completedAchievementsInGame.count == currentGameAchievementIDs.count
+    private var savedAchievements: [CompletedAchievementEntity] {
+        completedAchievementEntities.sorted { $0.completedAt > $1.completedAt }
+    }
+
+    private var displayedPlayers: [Player] {
+        Array(gameViewModel.players.prefix(6))
+    }
+
+    private var leftPlayers: [Player] {
+        Array(displayedPlayers.prefix(3))
+    }
+
+    private var rightPlayers: [Player] {
+        Array(displayedPlayers.dropFirst(3).prefix(3))
     }
 
     @MainActor
@@ -60,17 +59,7 @@ public struct GameView: View {
 
     @MainActor
     private func resetGameValuesForNewGame() {
-        lifePoints = 40
-        poisonCounters = 0
-        energyCounters = 0
-        experienceCounters = 0
-        showKOOverlay = false
-        newCommanderName = nil
-        gameViewModel.opponents = []
-        trackPoisonCounters = false
-        trackEnergyCounters = false
-        trackExperienceCounters = false
-        trackManaCounters = false
+        gameViewModel.players = []
         currentGameAchievementIDs = []
     }
 
@@ -79,9 +68,7 @@ public struct GameView: View {
             isStartingNewGame = true
             resetGameValuesForNewGame()
             do {
-                try await gameViewModel.fetchAndReplaceAchievements(using: modelContext, randomizeSelection: true)
-                updateCurrentGameAchievementIDs()
-                removeCompletedAchievementsFromActiveList()
+                try await fetchAndReplaceAchievements(randomizeSelection: true)
             } catch {
                 print("Failed to start new game: \(error)")
             }
@@ -89,164 +76,191 @@ public struct GameView: View {
         }
     }
 
-    
+    private func fetchAndReplaceAchievements(randomizeSelection: Bool = false) async throws {
+        try await gameViewModel.fetchAndReplaceAchievements(using: modelContext, randomizeSelection: randomizeSelection)
+        await MainActor.run {
+            updateCurrentGameAchievementIDs()
+            removeCompletedAchievementsFromActiveList()
+        }
+    }
+
+    private func playTapHaptic() {
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.prepare()
+        generator.impactOccurred(intensity: 0.8)
+    }
+
+    private static let detailsDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter
+    }()
+
+    private func colorForPlayer(id: String) -> Color {
+        // Deterministic hue based on player id so colors feel random but stay stable.
+        let hash = UInt(bitPattern: id.hashValue)
+        let hue = Double(hash % 360) / 360.0
+        return Color(hue: hue, saturation: 0.62, brightness: 0.95)
+    }
+
+    private func achievementDetailsText(for achievement: CompletedAchievementEntity) -> String {
+        let title = achievement.title.isEmpty ? achievement.id : achievement.title
+        let description = achievement.achievementDescription.isEmpty ? "No description available." : achievement.achievementDescription
+        let category = achievement.category.isEmpty ? "Uncategorized" : achievement.category
+        let rarity = achievement.rarity.isEmpty ? "Unknown" : achievement.rarity
+        let completedAt = Self.detailsDateFormatter.string(from: achievement.completedAt)
+
+        return "\(title)\n\n\(description)\n\nCategory: \(category)\nRarity: \(rarity)\nPoints: \(achievement.points)\nCompleted: \(completedAt)"
+    }
+
+    @ViewBuilder
+    private func achievementsColumn() -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Achievements")
+                .font(.title2.bold())
+
+            if savedAchievements.isEmpty {
+                Text("No saved achievements yet.")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(savedAchievements, id: \.id) { achievement in
+                    Button {
+                        playTapHaptic()
+                        selectedAchievement = achievement
+                        showingAchievementDetails = true
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(achievement.title.isEmpty ? achievement.id : achievement.title)
+                                .font(.headline)
+                            HStack(spacing: 8) {
+                                if !achievement.category.isEmpty {
+                                    Text(achievement.category)
+                                }
+                                if !achievement.rarity.isEmpty {
+                                    Text("- \(achievement.rarity)")
+                                }
+                                Text("- \(achievement.points) pts")
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(.regularMaterial)
+                        .cornerRadius(10)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(Color.white.opacity(0.35), lineWidth: 1)
+                        )
+                        .shadow(color: .black.opacity(0.18), radius: 3, x: 0, y: 1)
+                    }
+                    .buttonStyle(AchievementRowPressStyle())
+                }
+            }
+        }
+        .padding()
+        .background(.thinMaterial)
+        .cornerRadius(16)
+        .shadow(radius: 3, y: 1)
+    }
+
+    @ViewBuilder
+    private func playerRow(_ name: String, accent: Color) -> some View {
+        HStack(spacing: 8) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(accent)
+                .frame(width: 6)
+            Image(systemName: "person.fill")
+                .foregroundStyle(.secondary)
+            Text(name)
+                .font(.headline)
+                .foregroundStyle(.primary)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(.regularMaterial)
+        .cornerRadius(10)
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(accent.opacity(0.65), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.18), radius: 3, x: 0, y: 1)
+    }
+
+    @ViewBuilder
+    private func playersColumn(title: String, players: [Player], maxRows: Int, isLandscapeLayout: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(.title3.bold())
+
+            ForEach(0..<maxRows, id: \.self) { idx in
+                if players.indices.contains(idx) {
+                    let player = players[idx]
+                    OpponentRowView(entry: player, didChange: { newDamage in
+                        if let index = gameViewModel.players.firstIndex(where: { $0.id == player.id }) {
+                            gameViewModel.players[index].damageDealt = newDamage
+                        }
+                    }, oppenents: players.filter { $0.id != player.id }, isLandscapeLayout: isLandscapeLayout)
+                    .padding(.leading, 8)
+                } else {
+                    playerRow("Open Slot", accent: .gray.opacity(0.45))
+                        .opacity(0.65)
+                }
+            }
+        }
+        .padding()
+        .background(.thinMaterial)
+        .cornerRadius(16)
+        .shadow(radius: 3, y: 1)
+    }
+
     public var body: some View {
         NavigationStack {
-            ZStack {
-                Color.blue.opacity(0.5).ignoresSafeArea()
+            GeometryReader { geometry in
+                let isLandscape = geometry.size.width > geometry.size.height
+                let landscapeMaxWidth = geometry.size.width / 3
+                let landscapePlayerWidth = max(220, geometry.size.width * 0.22)
+                let portraitTopSpacing: CGFloat = 56
+                let landscapeTopSpacing: CGFloat = 20
+                let topSpacing = isLandscape ? landscapeTopSpacing : portraitTopSpacing
 
-                ScrollView(.vertical) {
-                    VStack(spacing: 32) {
-                        // Life Points Display
-                        VStack {
-                            Text("Life Points")
-                                .font(.headline)
-                            HStack(spacing: 32) {
-                                Button(action: { lifePoints -= 1 }) {
-                                    Image(systemName: "minus.circle.fill")
-                                        .font(.system(size: 40))
-                                        .foregroundColor(.red)
-                                }
-                                Text("\(lifePoints)")
-                                    .font(.system(size: 48, weight: .bold, design: .rounded))
-                                    .padding(.horizontal, 8)
-                                Button(action: { lifePoints += 1 }) {
-                                    Image(systemName: "plus.circle.fill")
-                                        .font(.system(size: 40))
-                                        .foregroundColor(.green)
-                                }
-                            }
+                ScrollView {
+                    if isLandscape {
+                        HStack(alignment: .top, spacing: 20) {
+                            playersColumn(title: "Players 1 - 3", players: leftPlayers, maxRows: 3, isLandscapeLayout: true)
+                                .frame(width: landscapePlayerWidth)
+
+                            achievementsColumn()
+                                .frame(maxWidth: landscapeMaxWidth, alignment: .leading)
+
+                            playersColumn(title: "Players 4 - 6", players: rightPlayers, maxRows: 3, isLandscapeLayout: true)
+                                .frame(width: landscapePlayerWidth)
                         }
-                        .padding()
-                        .background(.thinMaterial)
-                        .cornerRadius(16)
-                        .shadow(radius: 4, y: 2)
-                        
-                        // Achievement Cards
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Achievements")
-                                .font(.title2.bold())
-
-                            if areAllGameAchievementsCompleted {
-                                Text("All achievements completed!")
-                                    .font(.headline)
-                                    .foregroundStyle(.green)
-                                    .padding(.vertical, 4)
-                            }
-
-                            ForEach(gameViewModel.achievements, id: \.id) { achievement in
-                                NavigationLink(destination: AchievementDetailView(achievement: achievement)) {
-                                    AchievementRow(achievement: achievement, isCompleted: isCompleted(achievement))
-                                }
-                            }
-                        }
-                        .foregroundStyle(.black)
-                        .animation(.easeOut(duration: 0.35), value: completedAchievementIDs)
-                        .padding()
-                        .background(.thinMaterial)
-                        .cornerRadius(16)
-                        .shadow(radius: 4, y: 2)
-
-                        CompletedAchievementsCard(achievements: completedAchievementsInGame)
-                            .foregroundStyle(.black)
-                        
-                        // Commander Damage
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Commander Damage")
-                                .font(.title2.bold())
-                            HStack {
-                                TextField("Add opponent name", text: Binding<String>(
-                                    get: { newCommanderName ?? "" },
-                                    set: { newValue in newCommanderName = newValue }
-                                ))
-                                .onSubmit {
-                                    let raw = newCommanderName ?? ""
-                                    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    guard !trimmed.isEmpty else { return }
-                                    gameViewModel.opponents.append(Opponent(name: trimmed))
-                                    newCommanderName = nil
-                                }
-                                Button("Add") {
-                                    let raw = newCommanderName ?? ""
-                                    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    guard !trimmed.isEmpty else { return }
-                                    
-                                    // Append a new opponent with the entered name
-                                    gameViewModel.opponents.append(Opponent(name: trimmed))
-                                    
-                                    // Clear the text field
-                                    newCommanderName = nil
-                                }
-                                .buttonStyle(.borderedProminent)
-                            }
-                            .padding(.bottom, 4)
-
-                            if gameViewModel.opponents.isEmpty {
-                                Text("No opponents added yet.")
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                ForEach(gameViewModel.opponents) { entry in
-                                    OpponentRowView(entry: entry) {
-                                        if let idx = gameViewModel.opponents.firstIndex(where: { $0.id == entry.id }) {
-                                            gameViewModel.opponents.remove(at: idx)
-                                        }
-                                    } didChange: { newValue in
-                                        if let idx = gameViewModel.opponents.firstIndex(where: { $0.id == entry.id }) {
-                                            gameViewModel.opponents[idx].damageDealt = newValue
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        .padding()
-                        .background(.thinMaterial)
-                        .cornerRadius(16)
-                        .shadow(radius: 4, y: 2)
-                        
-                        // Other Counters
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.horizontal, 20)
+                        .padding(.top, topSpacing)
+                        .padding(.bottom, 16)
+                    } else {
                         VStack(spacing: 20) {
-                            if trackPoisonCounters {
-                                CounterView(title: "Poison Counters", count: $poisonCounters, color: .purple)
-                            }
-                            if trackEnergyCounters {
-                                CounterView(title: "Energy Counters", count: $energyCounters, color: .blue)
-                            }
-                            if trackExperienceCounters {
-                                CounterView(title: "Experience Counters", count: $experienceCounters, color: .orange)
-                            }
-                            if trackManaCounters {
-                                ManaTrackerView()
-                            }
-                        }
-                        .padding(.top, 8)
-                        
-                        Spacer()
-                    }
-                    .padding()
-                }
+                            achievementsColumn()
+                                .frame(maxWidth: .infinity, alignment: .leading)
 
-                if showKOOverlay {
-                    KOOverlay(
-                        reason: "Player reached 10 poison counters.",
-                        onDismiss: {
-                            showKOOverlay = false
-                            // Optionally reset poison counters
-                            // poisonCounters = 0
+                            playersColumn(title: "Players", players: displayedPlayers, maxRows: 6, isLandscapeLayout: false)
                         }
-                    )
-                    .transition(.opacity.combined(with: .scale))
-                    .animation(.spring(), value: showKOOverlay)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.horizontal, 20)
+                        .padding(.top, topSpacing)
+                        .padding(.bottom, 16)
+                    }
                 }
             }
             .task {
                 guard !hasLoadedAchievements else { return }
                 hasLoadedAchievements = true
                 do {
-                    let vm = gameViewModel
-                    let ctx = modelContext
-                    try await vm.fetchAndReplaceAchievements(using: ctx)
-                    updateCurrentGameAchievementIDs()
-                    removeCompletedAchievementsFromActiveList()
+                    try await fetchAndReplaceAchievements(randomizeSelection: true)
                 } catch {
                     hasLoadedAchievements = false
                     print("Failed to fetch achievements on appear: \(error)")
@@ -272,9 +286,7 @@ public struct GameView: View {
                         Button {
                             Task {
                                 do {
-                                    try await gameViewModel.fetchAndReplaceAchievements(using: modelContext)
-                                    updateCurrentGameAchievementIDs()
-                                    removeCompletedAchievementsFromActiveList()
+                                    try await fetchAndReplaceAchievements(randomizeSelection: false)
                                 } catch {
                                     print("Failed to refresh achievements: \(error)")
                                 }
@@ -294,19 +306,9 @@ public struct GameView: View {
             .sheet(isPresented: $showingSettingsSheet) {
                 NavigationStack {
                     Form {
-                        Section(header: Text("Counters")) {
-                            Toggle(isOn: $trackPoisonCounters) {
-                                Text("Track Poison Counters")
-                            }
-                            Toggle(isOn: $trackEnergyCounters) {
-                                Text("Track Energy Counters")
-                            }
-                            Toggle(isOn: $trackExperienceCounters) {
-                                Text("Track Experience Counters")
-                            }
-                            Toggle(isOn: $trackManaCounters) {
-                                Text("Track Mana Counters")
-                            }
+                        Section(header: Text("Settings")) {
+                            Text("No configurable game settings yet.")
+                                .foregroundStyle(.secondary)
                         }
                     }
                     .navigationTitle("Settings")
@@ -315,60 +317,64 @@ public struct GameView: View {
                             Button("Done") { showingSettingsSheet = false }
                         }
                     }
-                    .onChange(of: gameViewModel.opponents) { newOpponents in
-                        // intentionally left blank
-                    }
                 }
-            }
-            .onChange(of: poisonCounters) { _, newValue in
-                showKOOverlay = newValue >= 10
             }
             .onChange(of: completedAchievementIDs) { _, _ in
                 Task { @MainActor in
                     removeCompletedAchievementsFromActiveList()
+                    if areAllCurrentGameAchievementsCompleted {
+                        do {
+                            try await fetchAndReplaceAchievements(randomizeSelection: true)
+                        } catch {
+                            print("Failed to fetch next achievements after completion: \(error)")
+                        }
+                    }
                 }
+            }
+            .confirmationDialog(
+                "Achievement Details",
+                isPresented: $showingAchievementDetails,
+                titleVisibility: .visible,
+                presenting: selectedAchievement
+            ) { _ in
+                Button("Done", role: .cancel) {
+                    selectedAchievement = nil
+                }
+            } message: { achievement in
+                Text(achievementDetailsText(for: achievement))
             }
         }
     }
 }
 
 #Preview {
-    GameView()
-        .modelContainer(for: [AchievementEntity.self, CompletedAchievementEntity.self], inMemory: true)
+    GameView(initialPlayerNames: previewPlayerNames)
+        .modelContainer(previewModelContainer)
 }
 
-private struct KOOverlay: View {
-    let reason: String
-    let onDismiss: () -> Void
+private var previewPlayerNames: [String] {
+    ["Alyssa", "Derek", "Nadia", "Marcus", "Priya", "Ethan"]
+}
 
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.7).ignoresSafeArea()
-            VStack(spacing: 16) {
-                Image(systemName: "skull.fill")
-                    .font(.system(size: 72, weight: .bold))
-                    .foregroundStyle(.red)
-                Text("KO")
-                    .font(.system(size: 56, weight: .heavy))
-                    .foregroundStyle(.red)
-                Text(reason)
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal)
+private var previewModelContainer: ModelContainer {
+    let container = try! ModelContainer(
+        for: AchievementEntity.self,
+        CompletedAchievementEntity.self,
+        configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+    )
 
-                Button("OK") {
-                    onDismiss()
-                }
-                .font(.headline)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 12)
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
-                .padding(.top, 8)
-            }
-            .padding()
-        }
-        .accessibilityAddTraits(.isModal)
+    let context = ModelContext(container)
+    let samplePool: [CompletedAchievementEntity] = [
+        CompletedAchievementEntity(id: "ach-001", title: "First Blood", achievementDescription: "Deal combat damage first.", rarity: "Common", category: "Combat", points: 2),
+        CompletedAchievementEntity(id: "ach-002", title: "Big Mana", achievementDescription: "Produce 10 mana in one turn.", rarity: "Rare", category: "Ramp", points: 4),
+        CompletedAchievementEntity(id: "ach-003", title: "Control Freak", achievementDescription: "Counter three spells in one game.", rarity: "Uncommon", category: "Control", points: 3),
+        CompletedAchievementEntity(id: "ach-004", title: "Grave Value", achievementDescription: "Return five cards from graveyard.", rarity: "Rare", category: "Recursion", points: 4),
+        CompletedAchievementEntity(id: "ach-005", title: "Token Swarm", achievementDescription: "Create 12 or more creature tokens.", rarity: "Mythic", category: "Tokens", points: 6)
+    ]
+
+    for achievement in samplePool.prefix(3) {
+        context.insert(achievement)
     }
+
+    return container
 }

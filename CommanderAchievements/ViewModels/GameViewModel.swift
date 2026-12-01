@@ -9,11 +9,11 @@ import Combine
 import SwiftData
 
 class GameViewModel: ObservableObject {
-    @Published var opponents: [Opponent]
+    @Published var players: [Player]
     @Published var achievements: [Achievement] = []
 
-    init(opponents: [Opponent] = []) {
-        self.opponents = opponents
+    init(players: [Player] = []) {
+        self.players = players
     }
 
     private func pickNewGameAchievements(from fetched: [Achievement], excluding completedIDs: Set<String>, count: Int = 3) -> [Achievement] {

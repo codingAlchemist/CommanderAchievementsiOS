@@ -2,7 +2,7 @@ import SwiftUI
 
 struct CompletedAchievementsCard: View {
     let achievements: [CompletedAchievementEntity]
-
+    
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -70,5 +70,6 @@ struct CompletedAchievementsCard: View {
             points: 10
         )
     ])
+        
     .padding()
 }

@@ -9,5 +9,9 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Commander Achievements uses Bluetooth to discover nearby players and host games.</string>
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>Commander Achievements uses Bluetooth to discover nearby players and host games.</string>
 </dict>
 </plist>

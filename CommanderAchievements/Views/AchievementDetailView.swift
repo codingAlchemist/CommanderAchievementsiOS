@@ -9,11 +9,11 @@ public struct AchievementDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \CompletedAchievementEntity.completedAt) private var completedAchievementEntities: [CompletedAchievementEntity]
     let player = PlayerManager.shared.getPlayerFromPreferences()
-
-    let achievement: Achievement
-
-    public init(achievement: Achievement) {
+let achievement: Achievement
+    var opponents: [Player]
+    public init(achievement: Achievement, opponents: [Player] = []) {
         self.achievement = achievement
+        self.opponents = opponents
     }
 
     private var isAchievementCompleted: Bool {

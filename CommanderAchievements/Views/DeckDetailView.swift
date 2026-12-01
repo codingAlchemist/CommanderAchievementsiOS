@@ -15,13 +15,13 @@ struct DeckDetailView: View {
             NavigationLink(destination: PlayerDetailView(player: player), isActive: $showPlayerDetail) { EmptyView() }
             VStack(alignment: .leading, spacing: 12) {
                 Group {
-                    Text(player.playerName)
+                    Text(player.playerName ?? "Unnamed Player")
                         .font(.largeTitle.bold())
-                    Text(player.email)
+                    Text(player.email ?? "No email")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                    if !player.discordUsername.isEmpty {
-                        Text("Discord: \(player.discordUsername)")
+                    if let discordUsername = player.discordUsername, !discordUsername.isEmpty {
+                        Text("Discord: \(discordUsername)")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -30,11 +30,11 @@ struct DeckDetailView: View {
                 Divider()
 
                 Group {
-                    LabeledContent("Deck Name", value: player.deckName)
-                    LabeledContent("Points", value: String(player.points))
-                    LabeledContent("Absent", value: player.absent ? "Yes" : "No")
-                    LabeledContent("Requires Password Setup", value: player.requiresPasswordSetup ? "Yes" : "No")
-                    LabeledContent("Password Needs Reset", value: player.passwordNeedsReset ? "Yes" : "No")
+                    LabeledContent("Deck Name", value: player.deckName ?? "-")
+                    LabeledContent("Points", value: String(player.points ?? 0))
+                    LabeledContent("Absent", value: (player.absent ?? false) ? "Yes" : "No")
+                    LabeledContent("Requires Password Setup", value: (player.requiresPasswordSetup ?? false) ? "Yes" : "No")
+                    LabeledContent("Password Needs Reset", value: (player.passwordNeedsReset ?? false) ? "Yes" : "No")
 
                     // Deck preview: separate commander and cards visually
                     VStack(alignment: .leading, spacing: 8) {
@@ -44,19 +44,21 @@ struct DeckDetailView: View {
                         HStack(alignment: .top, spacing: 16) {
                             // Commander card
                             VStack(alignment: .leading, spacing: 6) {
-                                Text("Commander")
+                                Text("Commander/s")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                Text(player.deck.commander)
-                                    .font(.title3.weight(.semibold))
-                                    .padding(10)
-                                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.gray.opacity(0.1)))
+                                ForEach(player.deck?.commanders ?? [], id: \.self) { commander in
+                                    Text(commander)
+                                        .font(.title3.weight(.semibold))
+                                        .padding(10)
+                                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.gray.opacity(0.1)))}
+                                
                             }
 
                             // Horizontal list of notable deck cards
                             ScrollView(.horizontal, showsIndicators: false) {
                                 LazyHStack(spacing: 8) {
-                                    ForEach(player.deck.cards, id: \.self) { card in
+                                    ForEach(player.deck?.cards ?? [], id: \.self) { card in
                                         Text(card)
                                             .font(.subheadline)
                                             .padding(.vertical, 8)
@@ -72,19 +74,19 @@ struct DeckDetailView: View {
 
                 Divider()
 
-                if !player.completedAchievements.isEmpty {
+                if !(player.completedAchievements ?? []).isEmpty {
                     Text("Completed Achievements")
                         .font(.headline)
-                    ForEach(player.completedAchievements, id: \.self) { ach in
+                    ForEach(player.completedAchievements ?? [], id: \.self) { ach in
                         Text(ach)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
 
-                if !player.deckList.isEmpty {
+                if !(player.deckList ?? []).isEmpty {
                     Text("Deck List")
                         .font(.headline)
-                    ForEach(player.deckList, id: \.self) { card in
+                    ForEach(player.deckList ?? [], id: \.self) { card in
                         Text(card)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -131,7 +133,7 @@ private struct LabeledContent: View {
     let sampleDeck = Player.Deck(
         name: "Azorius Control",
         cards: ["Arcane Signet", "Talisman of Curiosity", "Command Tower"],
-        commander: "Brago, King Eternal"
+        commanders: ["Brago, King Eternal"]
     )
 
     let samplePlayer = Player(
@@ -141,7 +143,7 @@ private struct LabeledContent: View {
         discordUsername: "alice#1001",
         deckName: "Azorius Control",
         deck: sampleDeck,
-        commander: "Brago, King Eternal",
+        commander: ["Brago, King Eternal"],
         points: 17,
         absent: false,
         completedAchievements: ["ach-001"],

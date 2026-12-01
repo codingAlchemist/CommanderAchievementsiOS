@@ -56,3 +56,4 @@ public final class PlayerManager: ObservableObject, Sendable {
         return UserDefaults.standard.data(forKey: userDefaultsKey) != nil
     }
 }
+

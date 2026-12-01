@@ -9,9 +9,9 @@ import Foundation
 import Combine
 
 class OpponentViewModel: ObservableObject, Identifiable {
-    @Published var opponent: Opponent
+    @Published var opponent: Player
 
-    init(opponent: Opponent = Opponent()) {
+    init(opponent: Player = Player(name: "")) {
         self.opponent = opponent
     }
 }

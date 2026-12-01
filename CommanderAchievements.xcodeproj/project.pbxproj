@@ -43,12 +43,14 @@
 		9C172B9730902E8500CDB7F0 /* ManaButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C172B9630902E7800CDB7F0 /* ManaButton.swift */; };
 		9C19DF17304A792900B23654 /* SignUpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C19DF16304A792900B23654 /* SignUpView.swift */; };
 		9C57DFF2304A6D6500A020D7 /* Alamofire in Frameworks */ = {isa = PBXBuildFile; productRef = 9C57DFF1304A6D6500A020D7 /* Alamofire */; };
+		9C5E933A30BE30B000A1E884 /* GameCreationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C5E933930BE30A800A1E884 /* GameCreationView.swift */; };
+		9C5E933C30BE40BF00A1E884 /* Untitled.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C5E933B30BE40BD00A1E884 /* Untitled.swift */; };
+		9C5E933E30BE40D600A1E884 /* AchievementRowPressStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C5E933D30BE40D200A1E884 /* AchievementRowPressStyle.swift */; };
 		9C6095AE30325D1A0054DBC1 /* AchievementDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C6095AD30325D1A0054DBC1 /* AchievementDetailView.swift */; };
 		9C6095B030325DCA0054DBC1 /* GameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C6095AF30325DCA0054DBC1 /* GameView.swift */; };
-		9C77C8C13058BDF5004F96EC /* OpponentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C77C8C03058BDF5004F96EC /* OpponentView.swift */; };
-		9C77C8C33058C6E8004F96EC /* Opponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C77C8C23058C6E8004F96EC /* Opponent.swift */; };
 		9C77C8C53058C787004F96EC /* OpponentViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C77C8C43058C787004F96EC /* OpponentViewModel.swift */; };
 		9C77C8C73058C7F4004F96EC /* GameViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C77C8C63058C7EE004F96EC /* GameViewModel.swift */; };
+		9C94157130BD137700DB106D /* GameSessionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C94157030BD137700DB106D /* GameSessionManager.swift */; };
 		9C96966130328C0000438A93 /* PlayerManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C96966030328BF800438A93 /* PlayerManager.swift */; };
 		9CAE0150302EAB5F00482AF3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9CAE014A302EAB5F00482AF3 /* Assets.xcassets */; };
 		9CAE0151302EAB5F00482AF3 /* Player.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CAE0147302EAB5F00482AF3 /* Player.swift */; };
@@ -99,12 +101,14 @@
 		9C172B9630902E7800CDB7F0 /* ManaButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManaButton.swift; sourceTree = "<group>"; };
 		9C19DF16304A792900B23654 /* SignUpView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignUpView.swift; sourceTree = "<group>"; };
 		9C4A2607302EC4C000380489 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		9C5E933930BE30A800A1E884 /* GameCreationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCreationView.swift; sourceTree = "<group>"; };
+		9C5E933B30BE40BD00A1E884 /* Untitled.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Untitled.swift; sourceTree = "<group>"; };
+		9C5E933D30BE40D200A1E884 /* AchievementRowPressStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AchievementRowPressStyle.swift; sourceTree = "<group>"; };
 		9C6095AD30325D1A0054DBC1 /* AchievementDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AchievementDetailView.swift; sourceTree = "<group>"; };
 		9C6095AF30325DCA0054DBC1 /* GameView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameView.swift; sourceTree = "<group>"; };
-		9C77C8C03058BDF5004F96EC /* OpponentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpponentView.swift; sourceTree = "<group>"; };
-		9C77C8C23058C6E8004F96EC /* Opponent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Opponent.swift; sourceTree = "<group>"; };
 		9C77C8C43058C787004F96EC /* OpponentViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpponentViewModel.swift; sourceTree = "<group>"; };
 		9C77C8C63058C7EE004F96EC /* GameViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameViewModel.swift; sourceTree = "<group>"; };
+		9C94157030BD137700DB106D /* GameSessionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameSessionManager.swift; sourceTree = "<group>"; };
 		9C96966030328BF800438A93 /* PlayerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerManager.swift; sourceTree = "<group>"; };
 		9CAE0146302EAB5F00482AF3 /* Achievement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Achievement.swift; sourceTree = "<group>"; };
 		9CAE0147302EAB5F00482AF3 /* Player.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Player.swift; sourceTree = "<group>"; };
@@ -210,7 +214,6 @@
 				9C172B923090285C00CDB7F0 /* CompletedAchievementEntity.swift */,
 				9CAE0146302EAB5F00482AF3 /* Achievement.swift */,
 				9CAE0147302EAB5F00482AF3 /* Player.swift */,
-				9C77C8C23058C6E8004F96EC /* Opponent.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -235,6 +238,7 @@
 		9CB0128B303279E100E09E38 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				9C5E933D30BE40D200A1E884 /* AchievementRowPressStyle.swift */,
 				9C10CF86303275B0007E258C /* BackgroundContainer.swift */,
 				9C10CF84303275A3007E258C /* TextFieldStyle.swift */,
 				9C10CF8230327590007E258C /* FormField.swift */,
@@ -246,6 +250,7 @@
 		9CB0128C303279F700E09E38 /* Data */ = {
 			isa = PBXGroup;
 			children = (
+				9C94157030BD137700DB106D /* GameSessionManager.swift */,
 				9C96966030328BF800438A93 /* PlayerManager.swift */,
 			);
 			path = Data;
@@ -274,12 +279,13 @@
 		9CF76951302ECEA7001FE9BB /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				9C5E933B30BE40BD00A1E884 /* Untitled.swift */,
+				9C5E933930BE30A800A1E884 /* GameCreationView.swift */,
 				9C172B9630902E7800CDB7F0 /* ManaButton.swift */,
 				9C172B9430902E1D00CDB7F0 /* ManaTrackerView.swift */,
 				9C172B903090275600CDB7F0 /* CompletedAchievementsCard.swift */,
 				9CB22C5B3066033900E59F5E /* AchievementRow.swift */,
 				9CB22C5C3066033900E59F5E /* OpponentRowView.swift */,
-				9C77C8C03058BDF5004F96EC /* OpponentView.swift */,
 				9CBCB2FB3050FB8F00B9A2A7 /* DeckDetailView.swift */,
 				9C19DF16304A792900B23654 /* SignUpView.swift */,
 				9CAE014C302EAB5F00482AF3 /* ContentView.swift */,
@@ -482,16 +488,17 @@
 				9C10CF81303273AD007E258C /* ButtonStyle.swift in Sources */,
 				9CAE0151302EAB5F00482AF3 /* Player.swift in Sources */,
 				9C172B9730902E8500CDB7F0 /* ManaButton.swift in Sources */,
+				9C5E933C30BE40BF00A1E884 /* Untitled.swift in Sources */,
 				9C10CF85303275A3007E258C /* TextFieldStyle.swift in Sources */,
 				9C6095AE30325D1A0054DBC1 /* AchievementDetailView.swift in Sources */,
 				9CB22C5D3066033900E59F5E /* AchievementRow.swift in Sources */,
 				9CB22C5E3066033900E59F5E /* OpponentRowView.swift in Sources */,
 				9C77C8C73058C7F4004F96EC /* GameViewModel.swift in Sources */,
 				9C172B933090285C00CDB7F0 /* CompletedAchievementEntity.swift in Sources */,
-				9C77C8C13058BDF5004F96EC /* OpponentView.swift in Sources */,
 				9CF76953302ECF39001FE9BB /* Achievements.swift in Sources */,
 				9CF76955302ED065001FE9BB /* AchievementCard.swift in Sources */,
 				9C10CF87303275B0007E258C /* BackgroundContainer.swift in Sources */,
+				9C5E933A30BE30B000A1E884 /* GameCreationView.swift in Sources */,
 				9CAE0153302EAB5F00482AF3 /* APIService.swift in Sources */,
 				9C6095B030325DCA0054DBC1 /* GameView.swift in Sources */,
 				9C172B913090275600CDB7F0 /* CompletedAchievementsCard.swift in Sources */,
@@ -502,10 +509,11 @@
 				9C96966130328C0000438A93 /* PlayerManager.swift in Sources */,
 				9CF76958302ED181001FE9BB /* AchievementsViewModel.swift in Sources */,
 				9CAE0155302EAB5F00482AF3 /* LoginView.swift in Sources */,
+				9C94157130BD137700DB106D /* GameSessionManager.swift in Sources */,
 				9C19DF17304A792900B23654 /* SignUpView.swift in Sources */,
-				9C77C8C33058C6E8004F96EC /* Opponent.swift in Sources */,
 				9CAE0156302EAB5F00482AF3 /* ContentView.swift in Sources */,
 				9CAE0157302EAB5F00482AF3 /* Achievement.swift in Sources */,
+				9C5E933E30BE40D600A1E884 /* AchievementRowPressStyle.swift in Sources */,
 				9C172B9530902E2900CDB7F0 /* ManaTrackerView.swift in Sources */,
 				9C10CF7C3032725A007E258C /* CounterView.swift in Sources */,
 				9C77C8C53058C787004F96EC /* OpponentViewModel.swift in Sources */,
