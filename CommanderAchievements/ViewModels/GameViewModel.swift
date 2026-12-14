@@ -16,21 +16,8 @@ class GameViewModel: ObservableObject {
         self.players = players
     }
 
-    private func pickNewGameAchievements(from fetched: [Achievement], excluding completedIDs: Set<String>, count: Int = 3) -> [Achievement] {
-        let uncompleted = fetched.filter { !completedIDs.contains($0.id) }
-
-        // Preferred path: only use uncompleted achievements for a new game.
-        if uncompleted.count >= count {
-            return Array(uncompleted.shuffled().prefix(count))
-        }
-
-        // Fallback: if not enough remain, fill the rest from completed achievements.
-        let usedIDs = Set(uncompleted.map(\.id))
-        let remainingPool = fetched.filter { !usedIDs.contains($0.id) }
-        let needed = max(0, count - uncompleted.count)
-        let fallback = Array(remainingPool.shuffled().prefix(needed))
-
-        return uncompleted + fallback
+    private func pickRandomGameAchievements(from fetched: [Achievement], count: Int = 3) -> [Achievement] {
+        Array(fetched.shuffled().prefix(count))
     }
 
     // Shared helper to fetch achievements from the API and ensure local Swift Data is in sync.
@@ -43,9 +30,7 @@ class GameViewModel: ObservableObject {
         try await APIService.shared.syncAchievementsToSwiftData(using: modelContext)
 
         if randomizeSelection {
-            let descriptor = FetchDescriptor<CompletedAchievementEntity>()
-            let completedIDs = Set(try modelContext.fetch(descriptor).map(\.id))
-            self.achievements = pickNewGameAchievements(from: fetched, excluding: completedIDs)
+            self.achievements = pickRandomGameAchievements(from: fetched)
         } else {
             // Keep a stable set of the first three achievements for regular loads.
             self.achievements = Array(fetched.prefix(3))

@@ -25,7 +25,7 @@ public struct Player: Codable, Sendable, Identifiable {
     public var discordUsername: String?
     public var deckName: String? = nil
     public var deck: Deck? = nil
-    public var commander: [String]?
+    public var commander: String?
     public var points: Int?
     public var absent: Bool?
     public var completedAchievements: [String]?
@@ -61,7 +61,16 @@ public struct Player: Codable, Sendable, Identifiable {
         self.discordUsername = try container.decodeIfPresent(String.self, forKey: .discordUsername)
         self.deckName = try container.decodeIfPresent(String.self, forKey: .deckName)
         self.deck = try container.decodeIfPresent(Deck.self, forKey: .deck)
-        self.commander = try container.decodeIfPresent([String].self, forKey: .commander)
+
+        // Accept either "Commander A" or ["Commander A", "Commander B"] and normalize to a string.
+        if let singleCommander = try container.decodeIfPresent(String.self, forKey: .commander) {
+            self.commander = singleCommander
+        } else if let commanders = try container.decodeIfPresent([String].self, forKey: .commander) {
+            self.commander = commanders.joined(separator: ", ")
+        } else {
+            self.commander = nil
+        }
+
         self.points = try container.decodeIfPresent(Int.self, forKey: .points)
         self.absent = try container.decodeIfPresent(Bool.self, forKey: .absent)
         self.completedAchievements = try container.decodeIfPresent([String].self, forKey: .completedAchievements)
@@ -98,7 +107,7 @@ public struct Player: Codable, Sendable, Identifiable {
         discordUsername: String? = nil,
         deckName: String? = nil,
         deck: Deck? = nil,
-        commander: [String]? = nil,
+        commander: String? = nil,
         points: Int? = nil,
         absent: Bool? = nil,
         completedAchievements: [String]? = nil,

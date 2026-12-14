@@ -227,7 +227,7 @@ extension APIService {
     func completeAchievement(playerID: String, achievementID: String, result: @escaping (Result<String, Error>) -> Void) async throws {
         let url = baseURL.appendingPathComponent("/api/player/\(playerID)/achievements")
         let body: [String: String] = ["achievementId": achievementID]
-
+        print("Url \(url.absoluteString) body \(body)")
 #if canImport(Alamofire)
         let request = AF.request(url,
                                  method: .post,

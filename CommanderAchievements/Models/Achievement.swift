@@ -12,9 +12,10 @@ public struct Achievement: Codable, Equatable, Identifiable {
     public let rarity: String
     public let category: String
     public let points: Int
+    public let reward: String
     
     enum CodingKeys: String, CodingKey {
-        case id, title, description, rarity, category, points
+        case id, title, description, rarity, category, points, reward
     }
     
     public init(from decoder: any Decoder) throws {
@@ -25,6 +26,7 @@ public struct Achievement: Codable, Equatable, Identifiable {
         self.rarity = try container.decode(String.self, forKey: .rarity)
         self.category = try container.decode(String.self, forKey: .category)
         self.points = try container.decode(Int.self, forKey: .points)
+        self.reward = (try? container.decode(String.self, forKey: .reward)) ?? ""
     }
     
     public func encode(to encoder: any Encoder) throws {
@@ -35,14 +37,16 @@ public struct Achievement: Codable, Equatable, Identifiable {
         try container.encode(rarity, forKey: .rarity)
         try container.encode(category, forKey: .category)
         try container.encode(points, forKey: .points)
+        try container.encode(reward, forKey: .reward)
     }
     
-    public init(id: String, title: String, description: String, rarity: String, category: String, points: Int) {
+    public init(id: String, title: String, description: String, rarity: String, category: String, points: Int, reward: String = "") {
         self.id = id
         self.title = title
         self.description = description
         self.rarity = rarity
         self.category = category
         self.points = points
+        self.reward = reward
     }
 }

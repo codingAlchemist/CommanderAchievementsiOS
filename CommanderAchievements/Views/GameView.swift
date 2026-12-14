@@ -1,18 +1,26 @@
-cd import SwiftUI
-import _SwiftData_SwiftUI
+import SwiftUI
+import SwiftData
 import UIKit
+
+private let achievementCompletedNotification = Notification.Name("AchievementCompletedNotification")
+private let achievementCompletedPointsUserInfoKey = "points"
+private let achievementCompletedPlayerIDUserInfoKey = "playerID"
+
+private struct CompletionKey: Hashable {
+    let achievementID: String
+    let playerID: String
+}
 
 public struct GameView: View {
     @State private var showingSettingsSheet: Bool = false
     @State private var hasLoadedAchievements: Bool = false
-    @State private var isStartingNewGame: Bool = false
     @State private var currentGameAchievementIDs: Set<String> = []
-    @State private var selectedAchievement: CompletedAchievementEntity?
-    @State private var showingAchievementDetails: Bool = false
+    @State private var activeScoringPlayerID: String? = nil
 
     @ObservedObject private var gameViewModel: GameViewModel
     @Query(sort: \CompletedAchievementEntity.completedAt) private var completedAchievementEntities: [CompletedAchievementEntity]
     @Environment(\.modelContext) private var modelContext: ModelContext
+    @Environment(\.dismiss) private var dismiss
 
     init(initialPlayerNames: [String] = []) {
         let viewModel = GameViewModel()
@@ -20,14 +28,24 @@ public struct GameView: View {
         _gameViewModel = ObservedObject(wrappedValue: viewModel)
     }
 
-    private var completedAchievementIDs: [String] {
-        completedAchievementEntities.map(\.id).sorted()
+    private var completionChangeTrackingIDs: [String] {
+        completedAchievementEntities.map(\.completionID).sorted()
     }
 
     private var areAllCurrentGameAchievementsCompleted: Bool {
         guard !currentGameAchievementIDs.isEmpty else { return false }
-        let completedIDs = Set(completedAchievementIDs)
-        return currentGameAchievementIDs.isSubset(of: completedIDs)
+        let playerIDs = Set(displayedPlayers.compactMap(\.id).filter { !$0.isEmpty })
+        guard !playerIDs.isEmpty else { return false }
+
+        let completedPairs = Set(completedAchievementEntities.map {
+            CompletionKey(achievementID: $0.id, playerID: $0.playerID)
+        })
+
+        return currentGameAchievementIDs.allSatisfy { achievementID in
+            playerIDs.allSatisfy { playerID in
+                completedPairs.contains(CompletionKey(achievementID: achievementID, playerID: playerID))
+            }
+        }
     }
 
     private var savedAchievements: [CompletedAchievementEntity] {
@@ -46,6 +64,19 @@ public struct GameView: View {
         Array(displayedPlayers.dropFirst(3).prefix(3))
     }
 
+    private var displayedPlayerIDs: [String] {
+        displayedPlayers.compactMap(\.id)
+    }
+
+    private var activeScoringPlayerName: String {
+        guard let activeScoringPlayerID,
+              let player = gameViewModel.players.first(where: { $0.id == activeScoringPlayerID }) else {
+            return "No Active Player"
+        }
+        let trimmedName = player.playerName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmedName.isEmpty ? "Unnamed Player" : trimmedName
+    }
+
     @MainActor
     private func updateCurrentGameAchievementIDs() {
         currentGameAchievementIDs = Set(gameViewModel.achievements.map(\.id))
@@ -53,27 +84,26 @@ public struct GameView: View {
 
     @MainActor
     private func removeCompletedAchievementsFromActiveList() {
-        let completedIDs = Set(completedAchievementEntities.map(\.id))
-        gameViewModel.achievements.removeAll { completedIDs.contains($0.id) }
+        let playerIDs = Set(displayedPlayers.compactMap(\.id).filter { !$0.isEmpty })
+        guard !playerIDs.isEmpty else { return }
+
+        let completedPairs = Set(completedAchievementEntities.map {
+            CompletionKey(achievementID: $0.id, playerID: $0.playerID)
+        })
+        gameViewModel.achievements.removeAll { achievement in
+            playerIDs.allSatisfy { playerID in
+                completedPairs.contains(CompletionKey(achievementID: achievement.id, playerID: playerID))
+            }
+        }
     }
 
     @MainActor
-    private func resetGameValuesForNewGame() {
-        gameViewModel.players = []
-        currentGameAchievementIDs = []
-    }
-
-    private func startNewGame() {
-        Task {
-            isStartingNewGame = true
-            resetGameValuesForNewGame()
-            do {
-                try await fetchAndReplaceAchievements(randomizeSelection: true)
-            } catch {
-                print("Failed to start new game: \(error)")
-            }
-            isStartingNewGame = false
+    private func normalizeActiveScoringPlayerSelection() {
+        if let activeScoringPlayerID,
+           gameViewModel.players.contains(where: { $0.id == activeScoringPlayerID }) {
+            return
         }
+        activeScoringPlayerID = displayedPlayers.first?.id
     }
 
     private func fetchAndReplaceAchievements(randomizeSelection: Bool = false) async throws {
@@ -90,13 +120,6 @@ public struct GameView: View {
         generator.impactOccurred(intensity: 0.8)
     }
 
-    private static let detailsDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter
-    }()
-
     private func colorForPlayer(id: String) -> Color {
         // Deterministic hue based on player id so colors feel random but stay stable.
         let hash = UInt(bitPattern: id.hashValue)
@@ -104,14 +127,47 @@ public struct GameView: View {
         return Color(hue: hue, saturation: 0.62, brightness: 0.95)
     }
 
-    private func achievementDetailsText(for achievement: CompletedAchievementEntity) -> String {
-        let title = achievement.title.isEmpty ? achievement.id : achievement.title
-        let description = achievement.achievementDescription.isEmpty ? "No description available." : achievement.achievementDescription
-        let category = achievement.category.isEmpty ? "Uncategorized" : achievement.category
-        let rarity = achievement.rarity.isEmpty ? "Unknown" : achievement.rarity
-        let completedAt = Self.detailsDateFormatter.string(from: achievement.completedAt)
+    private func makeAchievement(from completed: CompletedAchievementEntity) -> Achievement {
+        Achievement(
+            id: completed.id,
+            title: completed.title.isEmpty ? completed.id : completed.title,
+            description: completed.achievementDescription,
+            rarity: completed.rarity,
+            category: completed.category,
+            points: completed.points
+        )
+    }
 
-        return "\(title)\n\n\(description)\n\nCategory: \(category)\nRarity: \(rarity)\nPoints: \(achievement.points)\nCompleted: \(completedAt)"
+    private func scoringPlayerName(for playerID: String) -> String {
+        let trimmedPlayerID = playerID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedPlayerID.isEmpty else { return "Unknown Player" }
+
+        if let player = gameViewModel.players.first(where: { $0.id == trimmedPlayerID }) {
+            let trimmedName = player.playerName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmedName.isEmpty ? "Unnamed Player" : trimmedName
+        }
+
+        return "Player"
+    }
+
+    @MainActor
+    private func addCompletedAchievementPoints(_ points: Int, preferredPlayerID: String?) {
+        guard points > 0 else { return }
+
+        if let preferredPlayerID, !preferredPlayerID.isEmpty,
+           let index = gameViewModel.players.firstIndex(where: { $0.id == preferredPlayerID }) {
+            gameViewModel.players[index].pointsEarned = (gameViewModel.players[index].pointsEarned ?? 0) + points
+            return
+        }
+
+        // Fallback so in-game scoring still updates even when API IDs don't match local player IDs.
+        if let firstIndex = gameViewModel.players.indices.first {
+            gameViewModel.players[firstIndex].pointsEarned = (gameViewModel.players[firstIndex].pointsEarned ?? 0) + points
+        }
+    }
+
+    private var activeAchievements: [Achievement] {
+        gameViewModel.achievements
     }
 
     @ViewBuilder
@@ -120,18 +176,49 @@ public struct GameView: View {
             Text("Achievements")
                 .font(.title2.bold())
 
-            if savedAchievements.isEmpty {
-                Text("No saved achievements yet.")
+            if activeAchievements.isEmpty {
+                Text("No active achievements loaded yet.")
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(savedAchievements, id: \.id) { achievement in
-                    Button {
-                        playTapHaptic()
-                        selectedAchievement = achievement
-                        showingAchievementDetails = true
+                if !displayedPlayers.isEmpty {
+                    Menu {
+                        ForEach(displayedPlayers.indices, id: \.self) { idx in
+                            let player = displayedPlayers[idx]
+                            let playerID = player.id ?? ""
+                            let trimmedName = player.playerName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                            let playerName = trimmedName.isEmpty ? "Unnamed Player" : trimmedName
+
+                            Button {
+                                activeScoringPlayerID = playerID
+                            } label: {
+                                if activeScoringPlayerID == playerID {
+                                    Label(playerName, systemImage: "checkmark")
+                                } else {
+                                    Text(playerName)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "person.crop.circle.badge.checkmark")
+                            Text("Scoring: \(activeScoringPlayerName)")
+                                .lineLimit(1)
+                        }
+                        .font(.subheadline.weight(.semibold))
+                    }
+                    .menuStyle(.button)
+                }
+
+                ForEach(activeAchievements, id: \.id) { achievement in
+                    NavigationLink {
+                        AchievementDetailView(
+                            achievement: achievement,
+                            opponents: displayedPlayers,
+                            scoringPlayerID: activeScoringPlayerID
+                        )
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(achievement.title.isEmpty ? achievement.id : achievement.title)
+                            Text(achievement.title)
                                 .font(.headline)
                             HStack(spacing: 8) {
                                 if !achievement.category.isEmpty {
@@ -156,6 +243,7 @@ public struct GameView: View {
                         .shadow(color: .black.opacity(0.18), radius: 3, x: 0, y: 1)
                     }
                     .buttonStyle(AchievementRowPressStyle())
+                    .simultaneousGesture(TapGesture().onEnded { playTapHaptic() })
                 }
             }
         }
@@ -198,11 +286,7 @@ public struct GameView: View {
             ForEach(0..<maxRows, id: \.self) { idx in
                 if players.indices.contains(idx) {
                     let player = players[idx]
-                    OpponentRowView(entry: player, didChange: { newDamage in
-                        if let index = gameViewModel.players.firstIndex(where: { $0.id == player.id }) {
-                            gameViewModel.players[index].damageDealt = newDamage
-                        }
-                    }, oppenents: players.filter { $0.id != player.id }, isLandscapeLayout: isLandscapeLayout)
+                    OpponentRowView(entry: player)
                     .padding(.leading, 8)
                 } else {
                     playerRow("Open Slot", accent: .gray.opacity(0.45))
@@ -261,6 +345,9 @@ public struct GameView: View {
                 hasLoadedAchievements = true
                 do {
                     try await fetchAndReplaceAchievements(randomizeSelection: true)
+                    await MainActor.run {
+                        normalizeActiveScoringPlayerSelection()
+                    }
                 } catch {
                     hasLoadedAchievements = false
                     print("Failed to fetch achievements on appear: \(error)")
@@ -269,15 +356,10 @@ public struct GameView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
-                        startNewGame()
+                        dismiss()
                     } label: {
-                        if isStartingNewGame {
-                            ProgressView()
-                        } else {
-                            Text("New Game")
-                        }
+                        Label("Home", systemImage: "house.fill")
                     }
-                    .disabled(isStartingNewGame)
                 }
 
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -319,7 +401,7 @@ public struct GameView: View {
                     }
                 }
             }
-            .onChange(of: completedAchievementIDs) { _, _ in
+            .onChange(of: completionChangeTrackingIDs) { _, _ in
                 Task { @MainActor in
                     removeCompletedAchievementsFromActiveList()
                     if areAllCurrentGameAchievementsCompleted {
@@ -331,17 +413,17 @@ public struct GameView: View {
                     }
                 }
             }
-            .confirmationDialog(
-                "Achievement Details",
-                isPresented: $showingAchievementDetails,
-                titleVisibility: .visible,
-                presenting: selectedAchievement
-            ) { _ in
-                Button("Done", role: .cancel) {
-                    selectedAchievement = nil
+            .onReceive(NotificationCenter.default.publisher(for: achievementCompletedNotification)) { notification in
+                let points = notification.userInfo?[achievementCompletedPointsUserInfoKey] as? Int ?? 0
+                let preferredPlayerID = notification.userInfo?[achievementCompletedPlayerIDUserInfoKey] as? String
+                Task { @MainActor in
+                    addCompletedAchievementPoints(points, preferredPlayerID: preferredPlayerID)
                 }
-            } message: { achievement in
-                Text(achievementDetailsText(for: achievement))
+            }
+            .onChange(of: displayedPlayerIDs) { _, _ in
+                Task { @MainActor in
+                    normalizeActiveScoringPlayerSelection()
+                }
             }
         }
     }

@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 @main
 struct CommanderAchievementsApp: App {
     private static let schemaVersionKey = "CommanderAchievements.SchemaVersion"
-    private static let currentSchemaVersion = 2
+    private static let currentSchemaVersion = 5
 
     private static var storeURL: URL {
         let baseURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -64,6 +64,15 @@ struct CommanderAchievementsApp: App {
             if storedSchemaVersion < 2 {
                 try migrateCompletedAchievementsToIncludeMetadata(context: context)
             }
+            if storedSchemaVersion < 3 {
+                try migrateAchievementEntitiesAddReward(context: context)
+            }
+            if storedSchemaVersion < 4 {
+                try migrateCompletedAchievementsAddReward(context: context)
+            }
+            if storedSchemaVersion < 5 {
+                try migrateCompletedAchievementsAddPlayerScope(context: context)
+            }
 
             try context.save()
             defaults.set(currentSchemaVersion, forKey: schemaVersionKey)
@@ -89,6 +98,38 @@ struct CommanderAchievementsApp: App {
             if completed.rarity.isEmpty { completed.rarity = source.rarity }
             if completed.category.isEmpty { completed.category = source.category }
             if completed.points == 0 { completed.points = source.points }
+        }
+    }
+
+    private static func migrateAchievementEntitiesAddReward(context: ModelContext) throws {
+        let achievements = try context.fetch(FetchDescriptor<AchievementEntity>())
+        for entity in achievements {
+            // Backfill default value for new field introduced in schema v3
+            if entity.reward.isEmpty == false {
+                continue
+            }
+            entity.reward = ""
+        }
+    }
+    
+    private static func migrateCompletedAchievementsAddReward(context: ModelContext) throws {
+        let completed = try context.fetch(FetchDescriptor<CompletedAchievementEntity>())
+        for entity in completed {
+            if entity.reward.isEmpty == false { continue }
+            entity.reward = ""
+        }
+    }
+
+    private static func migrateCompletedAchievementsAddPlayerScope(context: ModelContext) throws {
+        let completed = try context.fetch(FetchDescriptor<CompletedAchievementEntity>())
+        for entity in completed {
+            // Legacy rows did not track player scope; keep empty player IDs until a specific player earns it.
+            if entity.playerID.isEmpty == false {
+                entity.completionID = CompletedAchievementEntity.makeCompletionID(achievementID: entity.id, playerID: entity.playerID)
+                continue
+            }
+            entity.playerID = ""
+            entity.completionID = CompletedAchievementEntity.makeCompletionID(achievementID: entity.id, playerID: entity.playerID)
         }
     }
 
