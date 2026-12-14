@@ -35,12 +35,6 @@ public struct AchievementDetailView: View {
         return player?.id?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
-    private var isAchievementCompleted: Bool {
-        completedAchievementEntities.contains {
-            $0.id == achievement.id && $0.playerID == selectedScoringPlayerID
-        }
-    }
-
     private var scoringPlayerDisplayName: String {
         guard !selectedScoringPlayerID.isEmpty else { return "Unknown Player" }
 
@@ -61,24 +55,45 @@ public struct AchievementDetailView: View {
         didCopyScoringName ? "Copied" : "Scoring: \(scoringPlayerDisplayName)"
     }
 
-    private var achievementReward: String? {
-        if let sourceReward = achievementEntities.first(where: { $0.id == achievement.id })?.reward {
-            let trimmed = sourceReward.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty { return trimmed }
+    private var isAchievementCompleted: Bool {
+        completedAchievementEntities.contains {
+            $0.id == achievement.id && $0.playerID == selectedScoringPlayerID
         }
+    }
 
-        if let completedReward = completedAchievementEntities
-            .first(where: { $0.id == achievement.id && $0.playerID == selectedScoringPlayerID })?
-            .reward {
-            let trimmed = completedReward.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty { return trimmed }
+    private var completionRecordsForAchievement: [CompletedAchievementEntity] {
+        completedAchievementEntities
+            .filter { $0.id == achievement.id }
+            .sorted { $0.completedAt < $1.completedAt }
+    }
+
+    private var completedByDisplayNames: [String] {
+        completionRecordsForAchievement.compactMap { record in
+            let playerID = record.playerID.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !playerID.isEmpty else { return nil }
+
+            if let opponent = opponents.first(where: { $0.id == playerID }) {
+                let trimmedName = opponent.playerName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return trimmedName.isEmpty ? "Unnamed Player" : trimmedName
+            }
+
+            if player?.id == playerID {
+                let trimmedName = player?.playerName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return trimmedName.isEmpty ? "Unnamed Player" : trimmedName
+            }
+
+            return "Player"
         }
+    }
 
-        return nil
+    private var completionSummaryText: String {
+        let uniqueNames = Array(Set(completedByDisplayNames)).sorted()
+        guard !uniqueNames.isEmpty else { return "Completed" }
+        return "Completed by: \(uniqueNames.joined(separator: ", "))"
     }
 
     private var rewardDisplayText: String {
-        achievementReward ?? "No reward listed for this achievement."
+        achievement.reward.isEmpty ? "No reward listed for this achievement." : achievement.reward
     }
 
     private var isRunningInPreview: Bool {
@@ -123,15 +138,8 @@ public struct AchievementDetailView: View {
 
     @MainActor
     private func completeFlipAndDismiss() async {
-        if isRunningInPreview {
-            // In previews, keep the card visible so the full flip result can be inspected.
-            isCompletingAchievement = false
-            return
-        }
-
-        // Keep the reward visible briefly before returning to the game screen.
-        try? await Task.sleep(nanoseconds: 1_500_000_000)
-        dismiss()
+        // Keep the detail view visible after the flip; user exits with back navigation.
+        isCompletingAchievement = false
     }
 
     @MainActor
@@ -167,7 +175,7 @@ public struct AchievementDetailView: View {
                     achievementDescription: achievement.description,
                     rarity: achievement.rarity,
                     category: achievement.category,
-                    reward: achievementReward ?? "",
+                    reward: achievement.reward,
                     points: achievement.points
                 )
                 modelContext.insert(completed)
@@ -265,6 +273,17 @@ public struct AchievementDetailView: View {
                 .background(.thinMaterial)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
 
+            if !completionRecordsForAchievement.isEmpty {
+                Label(completionSummaryText, systemImage: "checkmark.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.green)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(.thinMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+
             Button {
                 Task {
                     await completeAchievement()
@@ -276,21 +295,6 @@ public struct AchievementDetailView: View {
             .buttonStyle(AppButtonStyle())
             .disabled(isAchievementCompleted || isCompletingAchievement)
             .opacity(isAchievementCompleted ? 0.65 : 1.0)
-
-            Spacer()
-
-            Button {
-                Task {
-                    do {
-                        try await APIService.shared.syncAchievementsToSwiftData(using: modelContext)
-                    } catch {
-                        print("Failed to refresh achievements: \(error)")
-                    }
-                }
-            } label: {
-                Text("Refresh Achievements")
-            }
-            .buttonStyle(AppButtonStyle())
 
             Spacer()
         }

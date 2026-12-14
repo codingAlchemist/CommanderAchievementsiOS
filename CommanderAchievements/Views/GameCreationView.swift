@@ -14,6 +14,7 @@ struct GameCreationView: View {
     @State private var editingPlayerIndex: Int?
     @State private var editedPlayerName: String = ""
     @State private var showingEditPlayerAlert = false
+    @FocusState private var isPlayerNameInputFocused: Bool
 
     private var canAddPlayer: Bool {
         let trimmedName = playerNameInput.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -41,6 +42,7 @@ struct GameCreationView: View {
         guard canAddPlayer, !trimmedName.isEmpty else { return }
         players.append(trimmedName)
         playerNameInput = ""
+        isPlayerNameInputFocused = true
     }
 
     private func beginEditingPlayer(at index: Int) {
@@ -91,7 +93,8 @@ struct GameCreationView: View {
                 FormField(
                     label: "Player Name",
                     systemImage: "person.fill",
-                    binding: $playerNameInput
+                    binding: $playerNameInput,
+                    focus: $isPlayerNameInputFocused
                 )
                 .submitLabel(.done)
                 .onSubmit {
@@ -147,6 +150,9 @@ struct GameCreationView: View {
             if players.count > newValue {
                 players = Array(players.prefix(newValue))
             }
+        }
+        .onAppear {
+            isPlayerNameInputFocused = true
         }
         .alert("Edit Player", isPresented: $showingEditPlayerAlert) {
             TextField("Player Name", text: $editedPlayerName)

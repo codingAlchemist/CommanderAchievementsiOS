@@ -12,6 +12,7 @@ struct FormField: View {
     var systemImage: String
     var binding: Binding<String>
     var isSecureFielfd: Bool = false
+    var focus: FocusState<Bool>.Binding? = nil
     @State var passwordShown: Bool = false
     var body: some View {
         VStack {
@@ -20,14 +21,27 @@ struct FormField: View {
             if isSecureFielfd {
                 HStack {
                     if passwordShown {
-                        TextField("", text: binding)
-                            .textFieldStyle(CustomTextFieldStyle())
+                        if let focus {
+                            TextField("", text: binding)
+                                .textFieldStyle(CustomTextFieldStyle())
+                                .focused(focus)
+                        } else {
+                            TextField("", text: binding)
+                                .textFieldStyle(CustomTextFieldStyle())
+                        }
                         Image(systemName: "eye")
                             .gesture(TapGesture().onEnded({ _ in
                                 passwordShown = !passwordShown
                             }))
                     } else {
-                        SecureField("", text: binding).textFieldStyle(CustomTextFieldStyle())
+                        if let focus {
+                            SecureField("", text: binding)
+                                .textFieldStyle(CustomTextFieldStyle())
+                                .focused(focus)
+                        } else {
+                            SecureField("", text: binding)
+                                .textFieldStyle(CustomTextFieldStyle())
+                        }
                         Image(systemName: "eye.slash")
                             .gesture(TapGesture().onEnded({ _ in
                                 passwordShown = !passwordShown
@@ -35,16 +49,22 @@ struct FormField: View {
                     }
                 }
                 .formField()
-                
+
             } else {
                 HStack {
-                    TextField("", text: binding)
-                        .textFieldStyle(CustomTextFieldStyle())
+                    if let focus {
+                        TextField("", text: binding)
+                            .textFieldStyle(CustomTextFieldStyle())
+                            .focused(focus)
+                    } else {
+                        TextField("", text: binding)
+                            .textFieldStyle(CustomTextFieldStyle())
+                    }
                 }.formField()
-                
+
             }
         }
-        
+
     }
 }
 

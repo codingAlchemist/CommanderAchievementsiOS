@@ -19,9 +19,11 @@ public struct GameView: View {
 
     @ObservedObject private var gameViewModel: GameViewModel
     @Query(sort: \CompletedAchievementEntity.completedAt) private var completedAchievementEntities: [CompletedAchievementEntity]
+    @Query(sort: \AchievementEntity.title) private var savedAchievementEntities: [AchievementEntity]
     @Environment(\.modelContext) private var modelContext: ModelContext
     @Environment(\.dismiss) private var dismiss
 
+    // Builds the view model and seeds it with local player names passed in from game setup.
     init(initialPlayerNames: [String] = []) {
         let viewModel = GameViewModel()
         viewModel.players = initialPlayerNames.map { Player(name: $0) }
@@ -77,11 +79,13 @@ public struct GameView: View {
         return trimmedName.isEmpty ? "Unnamed Player" : trimmedName
     }
 
+    // Tracks the current visible achievement ids so completion logic knows what belongs to this game set.
     @MainActor
     private func updateCurrentGameAchievementIDs() {
         currentGameAchievementIDs = Set(gameViewModel.achievements.map(\.id))
     }
 
+    // Removes achievements from the active list only after every displayed player has completed them.
     @MainActor
     private func removeCompletedAchievementsFromActiveList() {
         let playerIDs = Set(displayedPlayers.compactMap(\.id).filter { !$0.isEmpty })
@@ -97,6 +101,7 @@ public struct GameView: View {
         }
     }
 
+    // Keeps the scoring-player selection valid when players change or when the view first loads.
     @MainActor
     private func normalizeActiveScoringPlayerSelection() {
         if let activeScoringPlayerID,
@@ -106,7 +111,28 @@ public struct GameView: View {
         activeScoringPlayerID = displayedPlayers.first?.id
     }
 
-    private func fetchAndReplaceAchievements(randomizeSelection: Bool = false) async throws {
+    // Clears persisted completion records so completion state only applies to the current active game set.
+    @MainActor
+    private func resetCompletedAchievementStatus() {
+        for entity in completedAchievementEntities {
+            modelContext.delete(entity)
+        }
+
+        do {
+            try modelContext.save()
+        } catch {
+            print("Failed to reset completed achievement status: \(error)")
+        }
+    }
+
+    // Fetches achievements from the view model, optionally randomizes them, and refreshes local active state.
+    private func fetchAndReplaceAchievements(randomizeSelection: Bool = false, resetCompletionStatus: Bool = false) async throws {
+        await MainActor.run {
+            if resetCompletionStatus {
+                resetCompletedAchievementStatus()
+            }
+        }
+
         try await gameViewModel.fetchAndReplaceAchievements(using: modelContext, randomizeSelection: randomizeSelection)
         await MainActor.run {
             updateCurrentGameAchievementIDs()
@@ -114,12 +140,14 @@ public struct GameView: View {
         }
     }
 
+    // Plays a light tap haptic when selecting achievement rows.
     private func playTapHaptic() {
         let generator = UIImpactFeedbackGenerator(style: .light)
         generator.prepare()
         generator.impactOccurred(intensity: 0.8)
     }
 
+    // Generates a stable accent color per player id so each row keeps a consistent color identity.
     private func colorForPlayer(id: String) -> Color {
         // Deterministic hue based on player id so colors feel random but stay stable.
         let hash = UInt(bitPattern: id.hashValue)
@@ -127,6 +155,7 @@ public struct GameView: View {
         return Color(hue: hue, saturation: 0.62, brightness: 0.95)
     }
 
+    // Converts a persisted completed-achievement entity into the display model.
     private func makeAchievement(from completed: CompletedAchievementEntity) -> Achievement {
         Achievement(
             id: completed.id,
@@ -138,6 +167,7 @@ public struct GameView: View {
         )
     }
 
+    // Resolves a readable player name for a stored player id used in completion records.
     private func scoringPlayerName(for playerID: String) -> String {
         let trimmedPlayerID = playerID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedPlayerID.isEmpty else { return "Unknown Player" }
@@ -150,6 +180,7 @@ public struct GameView: View {
         return "Player"
     }
 
+    // Applies newly earned achievement points to the intended player, with a safe fallback.
     @MainActor
     private func addCompletedAchievementPoints(_ points: Int, preferredPlayerID: String?) {
         guard points > 0 else { return }
@@ -170,6 +201,57 @@ public struct GameView: View {
         gameViewModel.achievements
     }
 
+    private func makeAchievement(from saved: AchievementEntity) -> Achievement {
+        Achievement(
+            id: saved.id,
+            title: saved.title,
+            description: saved.achievementDescription,
+            rarity: saved.rarity,
+            category: saved.category,
+            points: saved.points,
+            reward: saved.reward
+        )
+    }
+
+    // Replaces active achievements with a random set sourced from locally saved achievements.
+    @MainActor
+    private func replaceActiveAchievementsFromSavedPool() {
+        resetCompletedAchievementStatus()
+
+        let savedPool = savedAchievementEntities.map(makeAchievement(from:))
+        guard !savedPool.isEmpty else {
+            gameViewModel.achievements = []
+            currentGameAchievementIDs = []
+            return
+        }
+
+        let currentIDs = Set(gameViewModel.achievements.map(\.id))
+        let differentCandidates = savedPool.filter { !currentIDs.contains($0.id) }
+        let sourcePool = differentCandidates.count >= 3 ? differentCandidates : savedPool
+        let nextSet = Array(sourcePool.shuffled().prefix(min(3, sourcePool.count)))
+
+        gameViewModel.achievements = nextSet
+        updateCurrentGameAchievementIDs()
+        removeCompletedAchievementsFromActiveList()
+    }
+
+    // Builds completion text for an achievement row, prioritizing the active scoring player when available.
+    private func completionStatusText(for achievement: Achievement) -> String? {
+        let records = completedAchievementEntities.filter { $0.id == achievement.id }
+        guard !records.isEmpty else { return nil }
+
+        let activePlayerID = activeScoringPlayerID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !activePlayerID.isEmpty,
+           records.contains(where: { $0.playerID == activePlayerID }) {
+            return "Completed by \(scoringPlayerName(for: activePlayerID))"
+        }
+
+        let names = Array(Set(records.map { scoringPlayerName(for: $0.playerID) })).sorted()
+        guard !names.isEmpty else { return "Completed" }
+        return "Completed by \(names.joined(separator: ", "))"
+    }
+
+    // Renders the achievements panel, including scoring-player selection and navigation to detail cards.
     @ViewBuilder
     private func achievementsColumn() -> some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -199,12 +281,25 @@ public struct GameView: View {
                             }
                         }
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 8) {
                             Image(systemName: "person.crop.circle.badge.checkmark")
                             Text("Scoring: \(activeScoringPlayerName)")
                                 .lineLimit(1)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.down")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
                         }
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .background(Color(.secondarySystemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .stroke(Color.accentColor.opacity(0.65), lineWidth: 1.5)
+                        )
                     }
                     .menuStyle(.button)
                 }
@@ -218,8 +313,35 @@ public struct GameView: View {
                         )
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(achievement.title)
-                                .font(.headline)
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(achievement.title)
+                                    .font(.headline)
+
+                                Spacer(minLength: 0)
+
+                                if let completionStatus = completionStatusText(for: achievement) {
+                                    Label("Completed", systemImage: "checkmark.circle.fill")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.green)
+                                        .labelStyle(.iconOnly)
+                                        .accessibilityLabel(completionStatus)
+                                }
+                            }
+
+                            if let completionStatus = completionStatusText(for: achievement) {
+                                Text(completionStatus)
+                                    .font(.caption)
+                                    .foregroundStyle(.green)
+                                    .lineLimit(1)
+                            }
+
+                            if !achievement.description.isEmpty {
+                                Text(achievement.description)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                            }
+
                             HStack(spacing: 8) {
                                 if !achievement.category.isEmpty {
                                     Text(achievement.category)
@@ -253,30 +375,7 @@ public struct GameView: View {
         .shadow(radius: 3, y: 1)
     }
 
-    @ViewBuilder
-    private func playerRow(_ name: String, accent: Color) -> some View {
-        HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(accent)
-                .frame(width: 6)
-            Image(systemName: "person.fill")
-                .foregroundStyle(.secondary)
-            Text(name)
-                .font(.headline)
-                .foregroundStyle(.primary)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(.regularMaterial)
-        .cornerRadius(10)
-        .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(accent.opacity(0.65), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.18), radius: 3, x: 0, y: 1)
-    }
-
+    // Renders one players column section (left/right in landscape, single column in portrait).
     @ViewBuilder
     private func playersColumn(title: String, players: [Player], maxRows: Int, isLandscapeLayout: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -286,11 +385,8 @@ public struct GameView: View {
             ForEach(0..<maxRows, id: \.self) { idx in
                 if players.indices.contains(idx) {
                     let player = players[idx]
-                    OpponentRowView(entry: player)
-                    .padding(.leading, 8)
-                } else {
-                    playerRow("Open Slot", accent: .gray.opacity(0.45))
-                        .opacity(0.65)
+                    PlayerRow(entry: player)
+                        .padding(.leading, 8)
                 }
             }
         }
@@ -344,8 +440,13 @@ public struct GameView: View {
                 guard !hasLoadedAchievements else { return }
                 hasLoadedAchievements = true
                 do {
-                    try await fetchAndReplaceAchievements(randomizeSelection: true)
                     await MainActor.run {
+                        resetCompletedAchievementStatus()
+                    }
+                    try await gameViewModel.fetchRandomGameAchievements(using: modelContext)
+                    await MainActor.run {
+                        updateCurrentGameAchievementIDs()
+                        removeCompletedAchievementsFromActiveList()
                         normalizeActiveScoringPlayerSelection()
                     }
                 } catch {
@@ -364,14 +465,10 @@ public struct GameView: View {
 
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HStack(spacing: 12) {
-                        // Refresh achievements assigned to the current player using the shared helper
+                        // Refresh achievements from local saved data and replace the active set.
                         Button {
-                            Task {
-                                do {
-                                    try await fetchAndReplaceAchievements(randomizeSelection: false)
-                                } catch {
-                                    print("Failed to refresh achievements: \(error)")
-                                }
+                            Task { @MainActor in
+                                replaceActiveAchievementsFromSavedPool()
                             }
                         } label: {
                             Image(systemName: "arrow.clockwise")
@@ -406,7 +503,7 @@ public struct GameView: View {
                     removeCompletedAchievementsFromActiveList()
                     if areAllCurrentGameAchievementsCompleted {
                         do {
-                            try await fetchAndReplaceAchievements(randomizeSelection: true)
+                            try await fetchAndReplaceAchievements(randomizeSelection: true, resetCompletionStatus: true)
                         } catch {
                             print("Failed to fetch next achievements after completion: \(error)")
                         }

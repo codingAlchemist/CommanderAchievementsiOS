@@ -20,20 +20,29 @@ class GameViewModel: ObservableObject {
         Array(fetched.shuffled().prefix(count))
     }
 
-    // Shared helper to fetch achievements from the API and ensure local Swift Data is in sync.
-    // Set randomizeSelection to true when you want a different three-achievement game set.
-    public func fetchAndReplaceAchievements(using modelContext: ModelContext, randomizeSelection: Bool = false) async throws {
-        // Fetch latest achievements from the API
+    // Shared helper to fetch achievements from the API and optionally sync local SwiftData.
+    public func fetchAndReplaceAchievements(using context: ModelContext? = nil, randomizeSelection: Bool = false) async throws {
         let fetched = try await APIService.shared.fetchAchievements()
+        let nextAchievements = randomizeSelection ? pickRandomGameAchievements(from: fetched) : fetched
+        await MainActor.run {
+            self.achievements = nextAchievements
+        }
 
-        // Ensure local Swift Data is synced (inserts completed achievement entities as needed)
-        try await APIService.shared.syncAchievementsToSwiftData(using: modelContext)
+        if let context {
+            try await APIService.shared.syncAchievementsToSwiftData(using: context)
+        }
+    }
 
-        if randomizeSelection {
-            self.achievements = pickRandomGameAchievements(from: fetched)
-        } else {
-            // Keep a stable set of the first three achievements for regular loads.
-            self.achievements = Array(fetched.prefix(3))
+    // Explicit entry point for new games so callers always get a three-achievement set.
+    public func fetchRandomGameAchievements(using context: ModelContext? = nil) async throws {
+        let fetched = try await APIService.shared.fetchAchievements()
+        let randomized = pickRandomGameAchievements(from: fetched, count: 3)
+        await MainActor.run {
+            self.achievements = randomized
+        }
+
+        if let context {
+            try await APIService.shared.syncAchievementsToSwiftData(using: context)
         }
     }
 }
